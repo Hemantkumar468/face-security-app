@@ -6,16 +6,11 @@
 const hasAll = (keys) => keys.every((key) => Boolean(process.env[key] && process.env[key].trim()));
 
 export const validateEnv = () => {
-  const required = ['MONGO_URI', 'JWT_SECRET', 'CLIENT_URL'];
+  const required = ['MONGO_URI', 'CLIENT_URL'];
   const missing = required.filter((key) => !process.env[key] || !process.env[key].trim());
 
   if (missing.length > 0) {
     console.error(`Missing required environment variables: ${missing.join(', ')}`);
-    process.exit(1);
-  }
-
-  if (process.env.NODE_ENV === 'production' && process.env.JWT_SECRET.trim().length < 32) {
-    console.error('JWT_SECRET must be at least 32 characters long in production');
     process.exit(1);
   }
 

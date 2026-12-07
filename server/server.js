@@ -8,7 +8,6 @@ import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { validateEnv } from './config/env.js';
 import connectDB from './config/db.js';
-import authRoutes from './routes/authRoutes.js';
 import personRoutes from './routes/personRoutes.js';
 import alertRoutes from './routes/alertRoutes.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
@@ -85,7 +84,6 @@ app.get('/api/health', (req, res) => {
 });
 
 // Register API routes
-app.use('/api/auth', authRoutes);
 app.use('/api/persons', personRoutes);
 app.use('/api/alerts', alertRoutes);
 
