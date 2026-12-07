@@ -33,9 +33,9 @@ app.use(
   })
 );
 
-// Restrict CORS to comma-separated CLIENT_URL origins
+// Restrict CORS to comma-separated CLIENT_URL origins (strip any trailing slashes)
 const allowedOrigins = process.env.CLIENT_URL.split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 app.use(
