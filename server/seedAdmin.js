@@ -1,15 +1,11 @@
-import 'dotenv/config';
-import mongoose from 'mongoose';
-import connectDB from './config/db.js';
-import User from './models/User.js';
+require('dotenv').config();
+const mongoose = require('mongoose');
+const connectDB = require('./config/db');
+const User = require('./models/User');
 
 const DEFAULT_ADMIN_EMAIL = 'admin@facesecurity.com';
 const DEFAULT_ADMIN_PASSWORD = 'admin123';
 
-/**
- * Seeds the default admin account (or overrides via CLI args:
- * `node seedAdmin.js <email> <password>`). No .env admin credentials needed.
- */
 const seedAdmin = async () => {
   try {
     await connectDB();

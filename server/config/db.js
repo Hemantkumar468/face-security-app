@@ -1,9 +1,8 @@
-import mongoose from 'mongoose';
+const mongoose = require('mongoose');
 
 /**
  * Connects the application to MongoDB using Mongoose.
- * Exits the Node process if the connection fails so the server
- * does not run without a database.
+ * Exits the Node process if the connection fails.
  */
 const connectDB = async () => {
   try {
@@ -15,4 +14,4 @@ const connectDB = async () => {
   }
 };
 
-export default connectDB;
+module.exports = connectDB;

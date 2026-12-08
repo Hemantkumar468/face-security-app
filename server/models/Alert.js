@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+const mongoose = require('mongoose');
 
 /**
  * Schema for security alerts triggered when an unknown face is detected.
@@ -8,11 +8,16 @@ const alertSchema = new mongoose.Schema({
     type: String,
     default: 'stranger',
   },
-  snapshotPath: {
+  snapshotUrl: {
     type: String,
     default: '',
   },
-  imageUrl: {
+  snapshotKey: {
+    type: String,
+    default: '',
+  },
+  // Kept for backwards compatibility with older records
+  snapshotPath: {
     type: String,
     default: '',
   },
@@ -35,4 +40,4 @@ const alertSchema = new mongoose.Schema({
   },
 });
 
-export default mongoose.model('Alert', alertSchema);
+module.exports = mongoose.model('Alert', alertSchema);

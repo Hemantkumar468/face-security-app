@@ -1,5 +1,5 @@
 /**
- * Resolves a stored image path (Cloudinary HTTPS URL or relative /uploads/... path)
+ * Resolves a stored image path (S3 presigned HTTPS URL or relative /uploads/... path)
  * without hardcoding localhost in frontend components.
  */
 export const resolveMediaUrl = (path) => {

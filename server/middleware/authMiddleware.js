@@ -1,11 +1,10 @@
-import jwt from 'jsonwebtoken';
-import User from '../models/User.js';
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
 /**
  * Protects private routes by verifying the "Authorization: Bearer <token>" header.
- * Attaches the authenticated user (without password) to req.user.
  */
-export const protect = async (req, res, next) => {
+const protect = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
@@ -31,3 +30,5 @@ export const protect = async (req, res, next) => {
     return res.status(401).json({ message: 'Not authorized, invalid or expired token' });
   }
 };
+
+module.exports = { protect };

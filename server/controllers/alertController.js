@@ -1,66 +1,55 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import Alert from '../models/Alert.js';
-import {
-  isCloudinaryConfigured,
+const Alert = require('../models/Alert');
+const {
+  isS3Configured,
+  uploadBufferToS3,
+  getPresignedImageUrl,
+  deleteFromS3,
+} = require('../utils/s3');
+const {
   isTwilioConfigured,
-  uploadSnapshot,
   sendWhatsAppAlert,
   sendTestWhatsApp,
-  deleteCloudinaryImage,
-} from '../services/notificationService.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+} = require('../services/notificationService');
 
 // In-memory timestamp of the last WhatsApp notification for server-side throttling
 let lastWhatsAppSentAt = 0;
 
 /**
- * Safely deletes a file on disk without throwing if it is already missing.
+ * Attaches a fresh presigned S3 URL to an alert document so private bucket
+ * images can be viewed securely in the frontend.
  */
-const removeFileIfExists = (relativePath) => {
-  if (!relativePath) return;
-
-  const normalized = relativePath.replace(/^\/+/, '');
-  const fullPath = path.join(__dirname, '..', normalized);
-
-  fs.unlink(fullPath, (err) => {
-    if (err && err.code !== 'ENOENT') {
-      console.error('Failed to remove snapshot file:', err.message);
+const attachSignedSnapshotUrl = async (alertDoc) => {
+  const obj = alertDoc.toObject ? alertDoc.toObject() : { ...alertDoc };
+  const s3Ref = obj.snapshotKey || obj.snapshotUrl;
+  if (s3Ref && isS3Configured()) {
+    try {
+      obj.snapshotUrl = await getPresignedImageUrl(s3Ref);
+    } catch (err) {
+      console.warn('Failed to presign alert snapshot URL:', err.message);
     }
-  });
+  }
+  return obj;
 };
 
 /**
- * Uploads snapshot to Cloudinary (if configured) and sends WhatsApp notification
- * in the background after POST /api/alerts has already responded to the client.
+ * Sends the WhatsApp notification in the background after the alert
+ * has already been saved and returned to the client.
  */
-const processAlertNotification = async (alert, fileSource) => {
+const sendAlertWhatsAppInBackground = async (alertId, mediaUrl, createdAt) => {
   try {
-    let imageUrl = '';
-
-    if (isCloudinaryConfigured() && fileSource) {
-      imageUrl = (await uploadSnapshot(fileSource)) || '';
-    }
-
     const parsedCooldown = parseInt(process.env.WHATSAPP_COOLDOWN_SECONDS, 10);
     const cooldownSeconds = Number.isFinite(parsedCooldown) && parsedCooldown > 0 ? parsedCooldown : 60;
     const now = Date.now();
 
     if (now - lastWhatsAppSentAt < cooldownSeconds * 1000) {
-      await Alert.findByIdAndUpdate(alert._id, {
-        imageUrl,
-        notificationStatus: 'skipped',
-      });
+      await Alert.findByIdAndUpdate(alertId, { notificationStatus: 'skipped' });
       return;
     }
 
     if (!isTwilioConfigured()) {
-      console.warn('WhatsApp notification skipped: Twilio env vars are not configured.');
-      await Alert.findByIdAndUpdate(alert._id, {
-        imageUrl,
+      await Alert.findByIdAndUpdate(alertId, {
         notificationStatus: 'skipped',
+        notificationError: 'Twilio WhatsApp env vars not configured',
       });
       return;
     }
@@ -68,73 +57,94 @@ const processAlertNotification = async (alert, fileSource) => {
     lastWhatsAppSentAt = now;
 
     const result = await sendWhatsAppAlert({
-      imageUrl,
-      createdAt: alert.createdAt,
+      imageUrl: mediaUrl,
+      createdAt,
     });
 
-    await Alert.findByIdAndUpdate(alert._id, {
-      imageUrl,
+    await Alert.findByIdAndUpdate(alertId, {
       notificationStatus: result.skipped ? 'skipped' : 'sent',
       notificationError: '',
     });
   } catch (err) {
-    console.error('Background alert notification failed:', err.message);
-    try {
-      await Alert.findByIdAndUpdate(alert._id, {
-        notificationStatus: 'failed',
-        notificationError: err.message || 'Notification failed',
-      });
-    } catch (updateErr) {
-      console.error('Failed to update alert notification status:', updateErr.message);
-    }
+    console.error('Background WhatsApp alert failed:', err.message);
+    await Alert.findByIdAndUpdate(alertId, {
+      notificationStatus: 'failed',
+      notificationError: err.message || 'WhatsApp notification failed',
+    }).catch((e) => console.error('Failed to update alert status:', e.message));
   }
 };
 
 /**
  * POST /api/alerts
- * Saves a stranger snapshot (Cloudinary memory upload when configured, or local
- * disk fallback in dev), responds immediately, and triggers WhatsApp in background.
+ * Uploads the in-memory snapshot buffer to AWS S3, saves the alert in MongoDB
+ * (even if S3 fails, storing the real error), and triggers WhatsApp in background.
  */
-export const createAlert = async (req, res, next) => {
-  if (!req.file) {
+const createAlert = async (req, res, next) => {
+  if (!req.file || !req.file.buffer) {
     return res.status(400).json({ message: 'Snapshot image file is required' });
   }
 
-  const isMemoryUpload = Boolean(req.file.buffer);
-  const snapshotPath = isMemoryUpload ? '' : `/uploads/alerts/${req.file.filename}`;
-  const fileSource = isMemoryUpload ? req.file.buffer : req.file.path;
+  let snapshotUrl = '';
+  let snapshotKey = '';
+  let s3Error = '';
+  let presignedUrl = '';
+
+  try {
+    const ext = req.file.mimetype === 'image/png' ? 'png' : 'jpg';
+    const uploaded = await uploadBufferToS3(req.file.buffer, {
+      folder: 'alerts',
+      contentType: req.file.mimetype || 'image/jpeg',
+      extension: ext,
+    });
+    snapshotUrl = uploaded.url;
+    snapshotKey = uploaded.key;
+    presignedUrl = await getPresignedImageUrl(snapshotKey);
+  } catch (err) {
+    // Do NOT fail POST /api/alerts if S3 fails — still save the alert with error info
+    console.error('S3 snapshot upload failed:', err.message);
+    s3Error = `S3 upload failed: ${err.message}`;
+  }
 
   try {
     const alert = await Alert.create({
       type: 'stranger',
-      snapshotPath,
+      snapshotUrl,
+      snapshotKey,
       message: req.body.message || 'Stranger detected by security camera',
-      notificationStatus: 'pending',
+      notificationStatus: s3Error ? 'failed' : 'pending',
+      notificationError: s3Error,
     });
 
-    res.status(201).json(alert);
+    const responsePayload = alert.toObject();
+    if (presignedUrl) {
+      responsePayload.snapshotUrl = presignedUrl;
+    }
 
-    processAlertNotification(alert, fileSource);
+    // Respond immediately so the live camera does not wait for Twilio
+    res.status(201).json(responsePayload);
+
+    // Only attempt WhatsApp if S3 upload succeeded (or send text-only fallback)
+    if (!s3Error) {
+      sendAlertWhatsAppInBackground(alert._id, presignedUrl || snapshotUrl, alert.createdAt);
+    }
     return undefined;
   } catch (err) {
-    if (snapshotPath) {
-      removeFileIfExists(snapshotPath);
-    }
     return next(err);
   }
 };
 
 /**
  * GET /api/alerts?limit=50
- * Returns alerts sorted newest first, supporting an optional ?limit= query param.
+ * Returns alerts sorted newest first with fresh presigned S3 URLs.
  */
-export const getAlerts = async (req, res, next) => {
+const getAlerts = async (req, res, next) => {
   try {
     const parsedLimit = parseInt(req.query.limit, 10);
     const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 200) : 50;
 
     const alerts = await Alert.find().sort({ createdAt: -1 }).limit(limit);
-    return res.status(200).json(alerts);
+    const signedAlerts = await Promise.all(alerts.map(attachSignedSnapshotUrl));
+    return res.status(200).json(signedAlerts);
   } catch (err) {
     return next(err);
   }
@@ -142,9 +152,9 @@ export const getAlerts = async (req, res, next) => {
 
 /**
  * GET /api/alerts/:id
- * Returns a single stranger alert with its full details and snapshot path/URL.
+ * Returns a single stranger alert with a fresh presigned S3 URL.
  */
-export const getAlertById = async (req, res, next) => {
+const getAlertById = async (req, res, next) => {
   try {
     const alert = await Alert.findById(req.params.id);
 
@@ -152,7 +162,8 @@ export const getAlertById = async (req, res, next) => {
       return res.status(404).json({ message: 'Stranger alert not found' });
     }
 
-    return res.status(200).json(alert);
+    const signedAlert = await attachSignedSnapshotUrl(alert);
+    return res.status(200).json(signedAlert);
   } catch (err) {
     if (err.name === 'CastError') {
       err.status = 400;
@@ -166,7 +177,7 @@ export const getAlertById = async (req, res, next) => {
  * POST /api/alerts/test-notification
  * Sends a test WhatsApp message to verify Twilio configuration.
  */
-export const testNotification = async (req, res, next) => {
+const testNotification = async (req, res, next) => {
   try {
     await sendTestWhatsApp();
     return res.status(200).json({ message: 'Test WhatsApp alert sent successfully' });
@@ -177,10 +188,9 @@ export const testNotification = async (req, res, next) => {
 
 /**
  * DELETE /api/alerts/:id
- * Deletes an alert record from MongoDB, removes its local snapshot file if any,
- * and best-effort removes its Cloudinary image if imageUrl exists.
+ * Deletes an alert record from MongoDB and removes its S3 object if present.
  */
-export const deleteAlert = async (req, res, next) => {
+const deleteAlert = async (req, res, next) => {
   try {
     const alert = await Alert.findById(req.params.id);
 
@@ -188,19 +198,22 @@ export const deleteAlert = async (req, res, next) => {
       return res.status(404).json({ message: 'Alert not found' });
     }
 
-    const snapshotToRemove = alert.snapshotPath;
-    const imageUrlToRemove = alert.imageUrl;
-
+    const s3Ref = alert.snapshotKey || alert.snapshotUrl;
     await alert.deleteOne();
-    if (snapshotToRemove) {
-      removeFileIfExists(snapshotToRemove);
-    }
-    if (imageUrlToRemove) {
-      deleteCloudinaryImage(imageUrlToRemove);
+    if (s3Ref) {
+      deleteFromS3(s3Ref);
     }
 
     return res.status(200).json({ message: 'Alert deleted' });
   } catch (err) {
     return next(err);
   }
+};
+
+module.exports = {
+  createAlert,
+  getAlerts,
+  getAlertById,
+  testNotification,
+  deleteAlert,
 };

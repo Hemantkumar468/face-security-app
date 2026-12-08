@@ -1,38 +1,35 @@
-import 'dotenv/config';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
-import mongoose from 'mongoose';
-import { validateEnv } from './config/env.js';
-import connectDB from './config/db.js';
-import personRoutes from './routes/personRoutes.js';
-import alertRoutes from './routes/alertRoutes.js';
-import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+require('dotenv').config();
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const mongoose = require('mongoose');
+const { validateEnv } = require('./config/env');
+const connectDB = require('./config/db');
+const personRoutes = require('./routes/personRoutes');
+const alertRoutes = require('./routes/alertRoutes');
+const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
 // Validate environment variables before connecting or starting the server
 validateEnv();
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Connect to MongoDB
 connectDB();
 
 const app = express();
 
-// Trust first proxy (required for accurate rate-limiting behind Render/reverse proxies)
+// Trust first proxy (required for accurate rate-limiting behind Render)
 app.set('trust proxy', 1);
 
-// Security headers; allow cross-origin loading of /uploads images in dev/fallback mode
+// Security headers; allow cross-origin loading of images
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
 
-// Restrict CORS to comma-separated CLIENT_URL origins (strip any trailing slashes)
+// Restrict CORS to comma-separated CLIENT_URL origins (strip trailing slashes)
 const allowedOrigins = process.env.CLIENT_URL.split(',')
   .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
@@ -62,9 +59,6 @@ app.use('/api', apiLimiter);
 
 // Parse incoming JSON request bodies (5mb limit for base64 person photos)
 app.use(express.json({ limit: '5mb' }));
-
-// Serve uploaded images statically at /uploads (used in local dev fallback mode)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Health check endpoint reporting server + MongoDB connection state
 const DB_STATES = {

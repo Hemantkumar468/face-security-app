@@ -1,58 +1,55 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import Person from '../models/Person.js';
-import {
-  isCloudinaryConfigured,
-  uploadSnapshot,
-  deleteCloudinaryImage,
-} from '../services/notificationService.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PERSONS_UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'persons');
-const PERSONS_CLOUDINARY_FOLDER = 'face-security/persons';
+const Person = require('../models/Person');
+const {
+  isS3Configured,
+  uploadBufferToS3,
+  getPresignedImageUrl,
+  deleteFromS3,
+} = require('../utils/s3');
 
 /**
- * Safely deletes a local file on disk if it exists.
+ * Converts a base64 image string (data URI or raw base64) into a Buffer + metadata.
  */
-const removeFileIfExists = (relativePath) => {
-  if (!relativePath) return;
+const parseBase64Image = (photoBase64) => {
+  const match = photoBase64.match(/^data:(image\/(jpeg|jpg|png|webp));base64,(.+)$/i);
+  if (match) {
+    const mime = match[1].toLowerCase();
+    const ext = match[2].toLowerCase() === 'jpeg' ? 'jpg' : match[2].toLowerCase();
+    return {
+      buffer: Buffer.from(match[3], 'base64'),
+      contentType: mime,
+      extension: ext,
+    };
+  }
 
-  const normalized = relativePath.replace(/^\/+/, '');
-  const fullPath = path.join(__dirname, '..', normalized);
-
-  fs.unlink(fullPath, (err) => {
-    if (err && err.code !== 'ENOENT') {
-      console.error('Failed to remove person photo:', err.message);
-    }
-  });
+  return {
+    buffer: Buffer.from(photoBase64, 'base64'),
+    contentType: 'image/jpeg',
+    extension: 'jpg',
+  };
 };
 
 /**
- * Saves a base64 JPEG/PNG string to server/uploads/persons/ (local dev fallback)
- * and returns its /uploads/persons/... path.
+ * Attaches a fresh presigned S3 URL to person.photoPath when stored in S3.
  */
-const saveBase64PhotoToDisk = (photoBase64) => {
-  const match = photoBase64.match(/^data:image\/(jpeg|jpg|png);base64,(.+)$/i);
-  const base64Data = match ? match[2] : photoBase64;
-  const ext = match && match[1].toLowerCase() === 'png' ? '.png' : '.jpg';
-
-  fs.mkdirSync(PERSONS_UPLOAD_DIR, { recursive: true });
-
-  const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
-  const filePath = path.join(PERSONS_UPLOAD_DIR, filename);
-
-  fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-  return `/uploads/persons/${filename}`;
+const attachSignedPhotoUrl = async (personDoc) => {
+  const obj = personDoc.toObject ? personDoc.toObject() : { ...personDoc };
+  if (obj.photoPath && isS3Configured() && obj.photoPath.includes('amazonaws.com')) {
+    try {
+      obj.photoPath = await getPresignedImageUrl(obj.photoPath);
+    } catch (err) {
+      console.warn('Failed to presign person photo URL:', err.message);
+    }
+  }
+  return obj;
 };
 
 /**
  * POST /api/persons
- * Registers a known person with name, 1-10 face descriptors (128 numbers each),
- * and an optional base64 photo (uploaded to Cloudinary if configured, else disk).
+ * Registers a known person with name, role, optional Aadhaar details,
+ * 1-10 face descriptors, and an optional base64 photo uploaded to AWS S3.
  */
-export const createPerson = async (req, res, next) => {
-  let savedPhotoPath = '';
+const createPerson = async (req, res, next) => {
+  let uploadedS3Url = '';
 
   try {
     const { name, role, aadhaarNumber, dob, gender, descriptors, photo } = req.body;
@@ -76,12 +73,13 @@ export const createPerson = async (req, res, next) => {
         return next(err);
       }
 
-      if (isCloudinaryConfigured()) {
-        const dataUri = photo.startsWith('data:') ? photo : `data:image/jpeg;base64,${photo}`;
-        savedPhotoPath = (await uploadSnapshot(dataUri, PERSONS_CLOUDINARY_FOLDER)) || '';
-      } else {
-        savedPhotoPath = saveBase64PhotoToDisk(photo);
-      }
+      const { buffer, contentType, extension } = parseBase64Image(photo);
+      const uploaded = await uploadBufferToS3(buffer, {
+        folder: 'persons',
+        contentType,
+        extension,
+      });
+      uploadedS3Url = uploaded.url;
     }
 
     const person = await Person.create({
@@ -91,17 +89,14 @@ export const createPerson = async (req, res, next) => {
       dob: typeof dob === 'string' ? dob.trim() : '',
       gender: typeof gender === 'string' ? gender.trim() : '',
       descriptors,
-      photoPath: savedPhotoPath,
+      photoPath: uploadedS3Url,
     });
 
-    return res.status(201).json(person);
+    const signedPerson = await attachSignedPhotoUrl(person);
+    return res.status(201).json(signedPerson);
   } catch (err) {
-    if (savedPhotoPath) {
-      if (savedPhotoPath.startsWith('http')) {
-        deleteCloudinaryImage(savedPhotoPath);
-      } else {
-        removeFileIfExists(savedPhotoPath);
-      }
+    if (uploadedS3Url) {
+      deleteFromS3(uploadedS3Url);
     }
     if (err.name === 'ValidationError') {
       err.status = 400;
@@ -112,12 +107,13 @@ export const createPerson = async (req, res, next) => {
 
 /**
  * GET /api/persons
- * Returns all registered persons, newest first, including descriptors for live matching.
+ * Returns all registered persons, newest first, with presigned S3 photo URLs.
  */
-export const getPersons = async (req, res, next) => {
+const getPersons = async (req, res, next) => {
   try {
     const persons = await Person.find().sort({ createdAt: -1 });
-    return res.status(200).json(persons);
+    const signedPersons = await Promise.all(persons.map(attachSignedPhotoUrl));
+    return res.status(200).json(signedPersons);
   } catch (err) {
     return next(err);
   }
@@ -125,9 +121,9 @@ export const getPersons = async (req, res, next) => {
 
 /**
  * DELETE /api/persons/:id
- * Deletes a registered person from MongoDB and removes their photo (Cloudinary or disk).
+ * Deletes a registered person from MongoDB and removes their photo from S3.
  */
-export const deletePerson = async (req, res, next) => {
+const deletePerson = async (req, res, next) => {
   try {
     const person = await Person.findById(req.params.id);
 
@@ -141,11 +137,7 @@ export const deletePerson = async (req, res, next) => {
     await person.deleteOne();
 
     if (photoToRemove) {
-      if (photoToRemove.startsWith('http')) {
-        deleteCloudinaryImage(photoToRemove);
-      } else {
-        removeFileIfExists(photoToRemove);
-      }
+      deleteFromS3(photoToRemove);
     }
 
     return res.status(200).json({ message: 'Person deleted' });
@@ -153,3 +145,5 @@ export const deletePerson = async (req, res, next) => {
     return next(err);
   }
 };
+
+module.exports = { createPerson, getPersons, deletePerson };

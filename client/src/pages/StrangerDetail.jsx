@@ -86,7 +86,7 @@ export default function StrangerDetail() {
 
   const status = alert.notificationStatus || 'pending';
   const badgeStyle = STATUS_BADGE_STYLES[status] || STATUS_BADGE_STYLES.pending;
-  const photoUrl = alert.imageUrl || resolveMediaUrl(alert.snapshotPath);
+  const photoUrl = alert.snapshotUrl || alert.imageUrl || resolveMediaUrl(alert.snapshotPath);
   const detectedAt = new Date(alert.createdAt);
 
   return (

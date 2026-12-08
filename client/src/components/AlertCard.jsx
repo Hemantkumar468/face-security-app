@@ -21,7 +21,7 @@ export default function AlertCard({ alert, onDelete, isDeleting = false }) {
     <div className="card">
       <Link to={detailPath} style={{ display: 'block' }}>
         <img
-          src={alert.imageUrl || resolveMediaUrl(alert.snapshotPath)}
+          src={alert.snapshotUrl || alert.imageUrl || resolveMediaUrl(alert.snapshotPath)}
           alt={alert.message || 'Stranger snapshot'}
           className="card-media"
         />

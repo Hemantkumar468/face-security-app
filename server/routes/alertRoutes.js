@@ -1,12 +1,12 @@
-import express from 'express';
-import {
+const express = require('express');
+const {
   createAlert,
   getAlerts,
   getAlertById,
   testNotification,
   deleteAlert,
-} from '../controllers/alertController.js';
-import { uploadAlertSnapshot } from '../middleware/uploadMiddleware.js';
+} = require('../controllers/alertController');
+const { uploadAlertSnapshot } = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
@@ -16,4 +16,4 @@ router.post('/test-notification', testNotification);
 router.get('/:id', getAlertById);
 router.delete('/:id', deleteAlert);
 
-export default router;
+module.exports = router;

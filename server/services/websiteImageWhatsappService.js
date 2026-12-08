@@ -1,30 +1,23 @@
-import fs from 'fs';
-import path from 'path';
-import twilio from 'twilio';
-import { isCloudinaryConfigured, uploadSnapshot } from './notificationService.js';
+const fs = require('fs');
+const path = require('path');
+const twilio = require('twilio');
+const { isS3Configured, uploadBufferToS3, getPresignedImageUrl } = require('../utils/s3');
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const DEFAULT_DELAY_MS = 1200;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Extracts, resolves, validates, and deduplicates image URLs from an HTML string.
- * Filters out data URIs, blob URLs, and non-HTTPS URLs (since Twilio requires
- * publicly accessible HTTPS URLs for mediaUrl).
- */
-export const extractImageUrlsFromHtml = (html, baseUrl) => {
+const extractImageUrlsFromHtml = (html, baseUrl) => {
   const seen = new Set();
   const rawCandidates = [];
 
-  // Match <img src="..."> and <img data-src="...">
   const imgAttrRegex = /<img\b[^>]*?\b(?:src|data-src)\s*=\s*["']([^"']+)["'][^>]*>/gi;
   let match;
   while ((match = imgAttrRegex.exec(html)) !== null) {
     rawCandidates.push(match[1]);
   }
 
-  // Match <meta property="og:image" content="...">
   const ogRegex = /<meta\b[^>]*property\s*=\s*["']og:image["'][^>]*content\s*=\s*["']([^"']+)["'][^>]*>/gi;
   while ((match = ogRegex.exec(html)) !== null) {
     rawCandidates.push(match[1]);
@@ -51,12 +44,7 @@ export const extractImageUrlsFromHtml = (html, baseUrl) => {
   return Array.from(seen);
 };
 
-/**
- * Collects publicly accessible HTTPS image URLs from either:
- * - A website URL (https://...)
- * - A local folder path (uploads images to Cloudinary to obtain HTTPS URLs)
- */
-export const collectWebsiteImages = async (source) => {
+const collectWebsiteImages = async (source) => {
   if (!source || typeof source !== 'string') {
     throw new Error('Please provide a website URL or local folder path.');
   }
@@ -72,16 +60,13 @@ export const collectWebsiteImages = async (source) => {
     return extractImageUrlsFromHtml(html, trimmed);
   }
 
-  // Local folder mode: upload local images to Cloudinary so Twilio gets HTTPS URLs
   const resolvedDir = path.resolve(trimmed);
   if (!fs.existsSync(resolvedDir) || !fs.statSync(resolvedDir).isDirectory()) {
     throw new Error(`Folder does not exist: ${resolvedDir}`);
   }
 
-  if (!isCloudinaryConfigured()) {
-    throw new Error(
-      'Cloudinary env vars are required to upload local folder images for Twilio mediaUrl.'
-    );
+  if (!isS3Configured()) {
+    throw new Error('AWS S3 env vars are required to upload local folder images for Twilio mediaUrl.');
   }
 
   const entries = fs.readdirSync(resolvedDir, { withFileTypes: true });
@@ -91,20 +76,23 @@ export const collectWebsiteImages = async (source) => {
 
   const urls = [];
   for (const filePath of imageFiles) {
-    const secureUrl = await uploadSnapshot(filePath, 'face-security/website-images');
-    if (secureUrl && secureUrl.startsWith('https://')) {
-      urls.push(secureUrl);
+    const buffer = fs.readFileSync(filePath);
+    const ext = path.extname(filePath).replace('.', '').toLowerCase() || 'jpg';
+    const { key } = await uploadBufferToS3(buffer, {
+      folder: 'website-images',
+      contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+      extension: ext,
+    });
+    const signedUrl = await getPresignedImageUrl(key);
+    if (signedUrl && signedUrl.startsWith('https://')) {
+      urls.push(signedUrl);
     }
   }
 
   return Array.from(new Set(urls));
 };
 
-/**
- * Sends a list of HTTPS image URLs one by one to WhatsApp via Twilio,
- * with a short delay between messages to avoid rate limits or out-of-order delivery.
- */
-export const sendImagesToWhatsApp = async (imageUrls, { delayMs = DEFAULT_DELAY_MS } = {}) => {
+const sendImagesToWhatsApp = async (imageUrls, { delayMs = DEFAULT_DELAY_MS } = {}) => {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   const from = process.env.TWILIO_WHATSAPP_FROM;
@@ -147,4 +135,10 @@ export const sendImagesToWhatsApp = async (imageUrls, { delayMs = DEFAULT_DELAY_
   }
 
   return results;
+};
+
+module.exports = {
+  extractImageUrlsFromHtml,
+  collectWebsiteImages,
+  sendImagesToWhatsApp,
 };

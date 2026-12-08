@@ -1,8 +1,8 @@
-import 'dotenv/config';
-import {
+require('dotenv').config();
+const {
   collectWebsiteImages,
   sendImagesToWhatsApp,
-} from './services/websiteImageWhatsappService.js';
+} = require('./services/websiteImageWhatsappService');
 
 const source = process.argv[2] || process.env.WEBSITE_IMAGE_SOURCE;
 

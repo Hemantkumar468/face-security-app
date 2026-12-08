@@ -31,9 +31,10 @@ This guide covers deploying the MERN app using **MongoDB Atlas** (database), **R
    - `ADMIN_EMAIL` = `<your-admin-email>`
    - `ADMIN_PASSWORD` = `<strong-admin-password>`
    - `WHATSAPP_COOLDOWN_SECONDS` = `60`
-   - `CLOUDINARY_CLOUD_NAME` = `<your Cloudinary cloud name>`
-   - `CLOUDINARY_API_KEY` = `<your Cloudinary API key>`
-   - `CLOUDINARY_API_SECRET` = `<your Cloudinary API secret>`
+   - `AWS_REGION` = `<your AWS region, e.g. ap-southeast-2>`
+   - `S3_BUCKET` = `<your private S3 bucket name>`
+   - `AWS_ACCESS_KEY_ID` = `<your IAM access key ID>`
+   - `AWS_SECRET_ACCESS_KEY` = `<your IAM secret access key>`
    - `TWILIO_ACCOUNT_SID` = `<your Twilio Account SID>`
    - `TWILIO_AUTH_TOKEN` = `<your Twilio Auth Token>`
    - `TWILIO_WHATSAPP_FROM` = `whatsapp:+14155238886`
@@ -83,5 +84,5 @@ This guide covers deploying the MERN app using **MongoDB Atlas** (database), **R
 ## 6. Rotating Secrets
 
 - **`JWT_SECRET`**: Generate a new 32+ char random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`), update it in Render, and redeploy. Existing tokens will immediately expire and admins will re-login.
-- **`CLOUDINARY_API_SECRET` / `TWILIO_AUTH_TOKEN`**: Regenerate in the Cloudinary/Twilio dashboard, update in Render, and redeploy.
+- **`AWS_SECRET_ACCESS_KEY` / `TWILIO_AUTH_TOKEN`**: Regenerate in the AWS IAM / Twilio console, update in Render, and redeploy.
 - **`MONGO_URI` password**: Update the user password in MongoDB Atlas **Database Access**, update `MONGO_URI` in Render, and redeploy.

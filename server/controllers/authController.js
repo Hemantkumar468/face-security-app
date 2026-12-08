@@ -1,12 +1,7 @@
-import jwt from 'jsonwebtoken';
-import User from '../models/User.js';
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
-/**
- * POST /api/auth/login
- * Authenticates an admin user and returns a signed JWT plus safe user info.
- * Uses the same generic error message for invalid email or wrong password.
- */
-export const login = async (req, res, next) => {
+const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -44,14 +39,12 @@ export const login = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/auth/me
- * Returns the currently authenticated user attached by the protect middleware.
- */
-export const getMe = (req, res) => {
+const getMe = (req, res) => {
   return res.status(200).json({
     id: req.user._id,
     email: req.user.email,
     role: req.user.role,
   });
 };
+
+module.exports = { login, getMe };

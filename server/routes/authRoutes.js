@@ -1,11 +1,10 @@
-import express from 'express';
-import rateLimit from 'express-rate-limit';
-import { login, getMe } from '../controllers/authController.js';
-import { protect } from '../middleware/authMiddleware.js';
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const { login, getMe } = require('../controllers/authController');
+const { protect } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Limit login attempts to 5 requests per 15 minutes per IP to prevent brute-force attacks
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -14,10 +13,7 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Public login route (rate-limited)
 router.post('/login', loginLimiter, login);
-
-// Protected route to fetch current logged-in user
 router.get('/me', protect, getMe);
 
-export default router;
+module.exports = router;

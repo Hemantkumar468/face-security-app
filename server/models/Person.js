@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+const mongoose = require('mongoose');
 
 /**
  * Validates that descriptors is an array of 1 to 10 face descriptors,
@@ -70,4 +70,4 @@ const personSchema = new mongoose.Schema({
   },
 });
 
-export default mongoose.model('Person', personSchema);
+module.exports = mongoose.model('Person', personSchema);
