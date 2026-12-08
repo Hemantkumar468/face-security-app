@@ -86,7 +86,7 @@ export default function StrangerDetail() {
 
   const status = alert.notificationStatus || 'pending';
   const badgeStyle = STATUS_BADGE_STYLES[status] || STATUS_BADGE_STYLES.pending;
-  const photoUrl = alert.snapshotUrl || alert.imageUrl || resolveMediaUrl(alert.snapshotPath);
+  const photoUrl = alert.snapshotUrl || resolveMediaUrl(alert.snapshotPath);
   const detectedAt = new Date(alert.createdAt);
 
   return (
@@ -99,7 +99,7 @@ export default function StrangerDetail() {
       </div>
 
       <div className="card" style={{ maxWidth: '760px' }}>
-        {photoUrl && (
+        {photoUrl ? (
           <img
             src={photoUrl}
             alt={alert.message || 'Captured stranger'}
@@ -111,6 +111,23 @@ export default function StrangerDetail() {
               display: 'block',
             }}
           />
+        ) : (
+          <div
+            style={{
+              width: '100%',
+              height: '220px',
+              backgroundColor: '#0f172a',
+              color: '#cbd5e1',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.95rem',
+              padding: '1rem',
+              textAlign: 'center',
+            }}
+          >
+            No snapshot image available for this alert.
+          </div>
         )}
 
         <div className="card-body">
@@ -148,7 +165,13 @@ export default function StrangerDetail() {
             </span>
           </div>
 
-          {status === 'failed' && alert.notificationError && (
+          {alert.uploadError && (
+            <p className="alert-banner alert-banner-error" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+              S3 Upload Error: {alert.uploadError}
+            </p>
+          )}
+
+          {status === 'failed' && alert.notificationError && !alert.uploadError && (
             <p className="alert-banner alert-banner-error" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
               WhatsApp Error: {alert.notificationError}
             </p>

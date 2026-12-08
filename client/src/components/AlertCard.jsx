@@ -9,22 +9,28 @@ const STATUS_BADGE_STYLES = {
 };
 
 /**
- * Displays a single security alert card. Clicking the photo or "View Details"
- * opens /alerts/:id to show the full-size captured photo and detection time.
+ * Displays a single security alert card. Uses snapshotUrl from S3 (or legacy snapshotPath).
  */
 export default function AlertCard({ alert, onDelete, isDeleting = false }) {
   const status = alert.notificationStatus || 'pending';
   const badgeStyle = STATUS_BADGE_STYLES[status] || STATUS_BADGE_STYLES.pending;
   const detailPath = `/alerts/${alert._id}`;
+  const photoUrl = alert.snapshotUrl || resolveMediaUrl(alert.snapshotPath);
 
   return (
     <div className="card">
-      <Link to={detailPath} style={{ display: 'block' }}>
-        <img
-          src={alert.snapshotUrl || alert.imageUrl || resolveMediaUrl(alert.snapshotPath)}
-          alt={alert.message || 'Stranger snapshot'}
-          className="card-media"
-        />
+      <Link to={detailPath} style={{ display: 'block', textDecoration: 'none' }}>
+        {photoUrl ? (
+          <img
+            src={photoUrl}
+            alt={alert.message || 'Stranger snapshot'}
+            className="card-media"
+          />
+        ) : (
+          <div className="card-avatar" style={{ fontSize: '0.95rem', fontWeight: 500 }}>
+            No snapshot image
+          </div>
+        )}
       </Link>
 
       <div className="card-body">
@@ -51,7 +57,20 @@ export default function AlertCard({ alert, onDelete, isDeleting = false }) {
             {badgeStyle.label}
           </span>
 
-          {status === 'failed' && alert.notificationError && (
+          {alert.uploadError && (
+            <p
+              style={{
+                margin: '0.4rem 0 0 0',
+                color: '#dc2626',
+                fontSize: '0.85rem',
+                wordBreak: 'break-word',
+              }}
+            >
+              Upload Error: {alert.uploadError}
+            </p>
+          )}
+
+          {status === 'failed' && alert.notificationError && !alert.uploadError && (
             <p
               style={{
                 margin: '0.4rem 0 0 0',

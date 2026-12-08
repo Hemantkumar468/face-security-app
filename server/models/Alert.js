@@ -16,6 +16,10 @@ const alertSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  uploadError: {
+    type: String,
+    default: '',
+  },
   // Kept for backwards compatibility with older records
   snapshotPath: {
     type: String,

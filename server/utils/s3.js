@@ -94,6 +94,10 @@ const uploadBufferToS3 = async (
   const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
   const key = `${cleanFolder}/${crypto.randomUUID()}.${extension}`;
 
+  console.log(
+    `[S3] Uploading ${buffer.length} bytes (${contentType}) to bucket="${bucket}" region="${region}" key="${key}"`
+  );
+
   await client.send(
     new PutObjectCommand({
       Bucket: bucket,
@@ -104,6 +108,7 @@ const uploadBufferToS3 = async (
   );
 
   const url = `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
+  console.log(`[S3] Upload succeeded key="${key}"`);
   return { key, url };
 };
 

@@ -80,13 +80,18 @@ const sendAlertWhatsAppInBackground = async (alertId, mediaUrl, createdAt) => {
  * (even if S3 fails, storing the real error), and triggers WhatsApp in background.
  */
 const createAlert = async (req, res, next) => {
+  console.log(
+    `[Alerts] POST /api/alerts received | hasFile=${Boolean(req.file)} | bytes=${req.file?.buffer?.length || 0}`
+  );
+
   if (!req.file || !req.file.buffer) {
+    console.warn('[Alerts] Rejected: missing snapshot file buffer');
     return res.status(400).json({ message: 'Snapshot image file is required' });
   }
 
   let snapshotUrl = '';
   let snapshotKey = '';
-  let s3Error = '';
+  let uploadError = '';
   let presignedUrl = '';
 
   try {
@@ -99,10 +104,11 @@ const createAlert = async (req, res, next) => {
     snapshotUrl = uploaded.url;
     snapshotKey = uploaded.key;
     presignedUrl = await getPresignedImageUrl(snapshotKey);
+    console.log(`[Alerts] Presigned URL generated for key="${snapshotKey}"`);
   } catch (err) {
-    // Do NOT fail POST /api/alerts if S3 fails — still save the alert with error info
-    console.error('S3 snapshot upload failed:', err.message);
-    s3Error = `S3 upload failed: ${err.message}`;
+    // Do NOT fail POST /api/alerts if S3 fails — still save the alert with uploadError
+    console.error('[Alerts] S3 upload failed:', err.message);
+    uploadError = err.message || 'S3 upload failed';
   }
 
   try {
@@ -110,10 +116,15 @@ const createAlert = async (req, res, next) => {
       type: 'stranger',
       snapshotUrl,
       snapshotKey,
+      uploadError,
       message: req.body.message || 'Stranger detected by security camera',
-      notificationStatus: s3Error ? 'failed' : 'pending',
-      notificationError: s3Error,
+      notificationStatus: uploadError ? 'failed' : 'pending',
+      notificationError: uploadError ? `S3 upload failed: ${uploadError}` : '',
     });
+
+    console.log(
+      `[Alerts] Saved alert id=${alert._id} | hasSnapshot=${Boolean(snapshotUrl)} | uploadError="${uploadError}"`
+    );
 
     const responsePayload = alert.toObject();
     if (presignedUrl) {
@@ -123,9 +134,10 @@ const createAlert = async (req, res, next) => {
     // Respond immediately so the live camera does not wait for Twilio
     res.status(201).json(responsePayload);
 
-    // Only attempt WhatsApp if S3 upload succeeded (or send text-only fallback)
-    if (!s3Error) {
+    if (!uploadError) {
       sendAlertWhatsAppInBackground(alert._id, presignedUrl || snapshotUrl, alert.createdAt);
+    } else {
+      console.warn(`[Alerts] Skipping WhatsApp for alert id=${alert._id} because S3 upload failed.`);
     }
     return undefined;
   } catch (err) {
