@@ -161,23 +161,6 @@ export default function RegisterPerson() {
     }
   };
 
-  // Dedicated live photo click handler (required before saving)
-  const handleClickLivePhoto = async () => {
-    setError('');
-    if (!isCameraOn || !videoRef.current) {
-      setError('Camera is off. Click "Start Camera" first, then click "Click Live Photo".');
-      return;
-    }
-
-    const snapshot = captureJpegBase64(videoRef.current);
-    if (!snapshot) {
-      setError('Camera frame not ready yet. Please wait a second and try again.');
-      return;
-    }
-
-    setPhotoBase64(snapshot);
-  };
-
   const handleCaptureSample = async () => {
     setError('');
     setSuccess('');
@@ -494,14 +477,6 @@ export default function RegisterPerson() {
               Switch Camera
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={handleClickLivePhoto}
-            className="btn-dark"
-          >
-            {photoBase64 ? 'Retake Live Photo' : 'Click Live Photo'}
-          </button>
 
           <button
             type="button"
