@@ -1,11 +1,11 @@
 const { validateS3Env, isS3Configured } = require('../utils/s3');
+const { isCloudinaryConfigured } = require('../utils/cloudinary');
 
 const hasAll = (keys) => keys.every((key) => Boolean(process.env[key] && process.env[key].trim()));
 
 /**
  * Validates required environment variables at startup (after dotenv.config()).
- * Checks AWS S3 variables via validateS3Env() and logs status of optional services
- * without ever printing secret values.
+ * Logs status of optional services (Cloudinary, AWS S3, Twilio) without printing secrets.
  */
 const validateEnv = () => {
   const required = ['MONGO_URI', 'CLIENT_URL'];
@@ -16,10 +16,16 @@ const validateEnv = () => {
     process.exit(1);
   }
 
-  // Validate S3 env vars at startup (logs clear error if any of the 4 vars is missing)
-  validateS3Env();
+  // Only warn about missing S3 vars if Cloudinary is also not configured
+  if (!isCloudinaryConfigured()) {
+    validateS3Env();
+  }
 
   const services = [
+    {
+      name: 'Cloudinary',
+      ready: isCloudinaryConfigured(),
+    },
     {
       name: 'AWS S3',
       ready: isS3Configured(),

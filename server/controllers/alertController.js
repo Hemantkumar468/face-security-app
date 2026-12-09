@@ -1,5 +1,10 @@
 const Alert = require('../models/Alert');
 const {
+  isCloudinaryConfigured,
+  uploadBufferToCloudinary,
+  deleteFromCloudinary,
+} = require('../utils/cloudinary');
+const {
   isS3Configured,
   uploadBufferToS3,
   getPresignedImageUrl,
@@ -15,13 +20,17 @@ const {
 let lastWhatsAppSentAt = 0;
 
 /**
- * Attaches a fresh presigned S3 URL to an alert document so private bucket
- * images can be viewed securely in the frontend.
+ * Attaches a fresh presigned S3 URL only for S3-stored alerts.
+ * Cloudinary URLs are already directly viewable HTTPS URLs.
  */
 const attachSignedSnapshotUrl = async (alertDoc) => {
   const obj = alertDoc.toObject ? alertDoc.toObject() : { ...alertDoc };
   const s3Ref = obj.snapshotKey || obj.snapshotUrl;
-  if (s3Ref && isS3Configured()) {
+  if (
+    s3Ref &&
+    isS3Configured() &&
+    (!obj.snapshotUrl || obj.snapshotUrl.includes('amazonaws.com'))
+  ) {
     try {
       obj.snapshotUrl = await getPresignedImageUrl(s3Ref);
     } catch (err) {
@@ -76,8 +85,8 @@ const sendAlertWhatsAppInBackground = async (alertId, mediaUrl, createdAt) => {
 
 /**
  * POST /api/alerts
- * Uploads the in-memory snapshot buffer to AWS S3, saves the alert in MongoDB
- * (even if S3 fails, storing the real error), and triggers WhatsApp in background.
+ * Uploads the in-memory snapshot buffer to Cloudinary (when configured) or AWS S3,
+ * saves the alert in MongoDB (even if upload fails), and triggers WhatsApp in background.
  */
 const createAlert = async (req, res, next) => {
   console.log(
@@ -92,23 +101,30 @@ const createAlert = async (req, res, next) => {
   let snapshotUrl = '';
   let snapshotKey = '';
   let uploadError = '';
-  let presignedUrl = '';
+  let mediaUrlForWhatsApp = '';
 
   try {
-    const ext = req.file.mimetype === 'image/png' ? 'png' : 'jpg';
-    const uploaded = await uploadBufferToS3(req.file.buffer, {
-      folder: 'alerts',
-      contentType: req.file.mimetype || 'image/jpeg',
-      extension: ext,
-    });
-    snapshotUrl = uploaded.url;
-    snapshotKey = uploaded.key;
-    presignedUrl = await getPresignedImageUrl(snapshotKey);
-    console.log(`[Alerts] Presigned URL generated for key="${snapshotKey}"`);
+    if (isCloudinaryConfigured()) {
+      console.log(`[Cloudinary] Uploading ${req.file.buffer.length} bytes to face-security/alerts`);
+      const uploaded = await uploadBufferToCloudinary(req.file.buffer, 'face-security/alerts');
+      snapshotUrl = uploaded.url;
+      mediaUrlForWhatsApp = uploaded.url;
+      console.log(`[Cloudinary] Upload succeeded: ${snapshotUrl}`);
+    } else {
+      const ext = req.file.mimetype === 'image/png' ? 'png' : 'jpg';
+      const uploaded = await uploadBufferToS3(req.file.buffer, {
+        folder: 'alerts',
+        contentType: req.file.mimetype || 'image/jpeg',
+        extension: ext,
+      });
+      snapshotUrl = uploaded.url;
+      snapshotKey = uploaded.key;
+      mediaUrlForWhatsApp = await getPresignedImageUrl(snapshotKey);
+      console.log(`[Alerts] Presigned URL generated for key="${snapshotKey}"`);
+    }
   } catch (err) {
-    // Do NOT fail POST /api/alerts if S3 fails — still save the alert with uploadError
-    console.error('[Alerts] S3 upload failed:', err.message);
-    uploadError = err.message || 'S3 upload failed';
+    console.error('[Alerts] Snapshot upload failed:', err.message);
+    uploadError = err.message || 'Snapshot upload failed';
   }
 
   try {
@@ -119,7 +135,7 @@ const createAlert = async (req, res, next) => {
       uploadError,
       message: req.body.message || 'Stranger detected by security camera',
       notificationStatus: uploadError ? 'failed' : 'pending',
-      notificationError: uploadError ? `S3 upload failed: ${uploadError}` : '',
+      notificationError: uploadError ? `Upload failed: ${uploadError}` : '',
     });
 
     console.log(
@@ -127,17 +143,16 @@ const createAlert = async (req, res, next) => {
     );
 
     const responsePayload = alert.toObject();
-    if (presignedUrl) {
-      responsePayload.snapshotUrl = presignedUrl;
+    if (mediaUrlForWhatsApp) {
+      responsePayload.snapshotUrl = mediaUrlForWhatsApp;
     }
 
-    // Respond immediately so the live camera does not wait for Twilio
     res.status(201).json(responsePayload);
 
     if (!uploadError) {
-      sendAlertWhatsAppInBackground(alert._id, presignedUrl || snapshotUrl, alert.createdAt);
+      sendAlertWhatsAppInBackground(alert._id, mediaUrlForWhatsApp || snapshotUrl, alert.createdAt);
     } else {
-      console.warn(`[Alerts] Skipping WhatsApp for alert id=${alert._id} because S3 upload failed.`);
+      console.warn(`[Alerts] Skipping WhatsApp for alert id=${alert._id} because upload failed.`);
     }
     return undefined;
   } catch (err) {
@@ -147,7 +162,7 @@ const createAlert = async (req, res, next) => {
 
 /**
  * GET /api/alerts?limit=50
- * Returns alerts sorted newest first with fresh presigned S3 URLs.
+ * Returns alerts sorted newest first (with fresh presigned URLs for S3 objects).
  */
 const getAlerts = async (req, res, next) => {
   try {
@@ -164,7 +179,7 @@ const getAlerts = async (req, res, next) => {
 
 /**
  * GET /api/alerts/:id
- * Returns a single stranger alert with a fresh presigned S3 URL.
+ * Returns a single stranger alert (with fresh presigned URL if stored on S3).
  */
 const getAlertById = async (req, res, next) => {
   try {
@@ -200,7 +215,7 @@ const testNotification = async (req, res, next) => {
 
 /**
  * DELETE /api/alerts/:id
- * Deletes an alert record from MongoDB and removes its S3 object if present.
+ * Deletes an alert record from MongoDB and removes its image from Cloudinary or S3.
  */
 const deleteAlert = async (req, res, next) => {
   try {
@@ -210,10 +225,14 @@ const deleteAlert = async (req, res, next) => {
       return res.status(404).json({ message: 'Alert not found' });
     }
 
-    const s3Ref = alert.snapshotKey || alert.snapshotUrl;
+    const urlToRemove = alert.snapshotUrl;
+    const keyToRemove = alert.snapshotKey;
     await alert.deleteOne();
-    if (s3Ref) {
-      deleteFromS3(s3Ref);
+
+    if (urlToRemove && urlToRemove.includes('res.cloudinary.com')) {
+      deleteFromCloudinary(urlToRemove);
+    } else if (keyToRemove || urlToRemove) {
+      deleteFromS3(keyToRemove || urlToRemove);
     }
 
     return res.status(200).json({ message: 'Alert deleted' });
