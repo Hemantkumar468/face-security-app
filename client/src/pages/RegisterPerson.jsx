@@ -9,11 +9,9 @@ const MIN_SAMPLES = 3;
 const MAX_SAMPLES = 5;
 
 /**
- * Mobile-first RegisterPerson page with:
- * - Aadhaar Card OCR upload to auto-fill person details
- * - Full person details (Name, Role, Aadhaar Number, DOB, Gender)
- * - Dedicated "Click Live Photo" button (live image required)
- * - 3 to 5 live face descriptor samples
+ * Biometric Enrollment Console (/register-person):
+ * 2-column formal layout with styled Aadhaar OCR dropzone, identity form,
+ * HUD camera viewport, biometric progress bar, and sticky mobile controls.
  */
 export default function RegisterPerson() {
   const { ready: modelsReady, error: modelError } = useFaceModels();
@@ -30,6 +28,7 @@ export default function RegisterPerson() {
 
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrMessage, setOcrMessage] = useState('');
+  const [aadhaarFileName, setAadhaarFileName] = useState('');
   const [aadhaarPreview, setAadhaarPreview] = useState('');
 
   const [samples, setSamples] = useState([]);
@@ -114,7 +113,6 @@ export default function RegisterPerson() {
     };
   }, [stopCamera]);
 
-  // Run Tesseract OCR when an Aadhaar card image is uploaded
   const handleAadhaarUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -122,6 +120,7 @@ export default function RegisterPerson() {
     setError('');
     setOcrMessage('');
     setOcrLoading(true);
+    setAadhaarFileName(file.name);
     setAadhaarPreview(URL.createObjectURL(file));
 
     try {
@@ -190,7 +189,6 @@ export default function RegisterPerson() {
         return;
       }
 
-      // Auto-capture live profile photo on first sample if user hasn't clicked "Click Live Photo" yet
       if (!photoBase64) {
         const snapshot = captureJpegBase64(videoRef.current);
         if (snapshot) {
@@ -230,7 +228,7 @@ export default function RegisterPerson() {
     }
 
     if (!hasLivePhoto) {
-      setError('Live photo is required. Start the camera and click "Click Live Photo".');
+      setError('Live photo is required. Start the camera and click "Capture Sample".');
       return;
     }
 
@@ -253,7 +251,7 @@ export default function RegisterPerson() {
       };
 
       await createPerson(payload);
-      setSuccess(`"${trimmedName}" registered successfully!`);
+      setSuccess(`"${trimmedName}" enrolled successfully!`);
       stopCamera();
       navigate('/people', { replace: true });
     } catch (err) {
@@ -263,27 +261,30 @@ export default function RegisterPerson() {
     }
   };
 
+  const progressPercent = Math.min(100, Math.round((samples.length / MAX_SAMPLES) * 100));
+
   return (
     <div className="page-container">
       <div className="page-header">
         <div className="page-title-group">
           <h1>Enroll Authorized Person</h1>
           <p className="page-subtitle">
-            Auto-fill details via Aadhaar OCR and capture 3 to 5 live biometric samples
+            Auto-fill identity via Aadhaar OCR and capture 3 to 5 live biometric samples
           </p>
         </div>
-      </div>
 
-      <div className="status-row">
-        <span className={`status-pill ${modelsReady ? 'status-pill-green' : ''}`}>
-          Models: {modelsReady ? 'Ready' : 'Loading...'}
-        </span>
-        <span className={`status-pill ${samples.length >= MIN_SAMPLES ? 'status-pill-green' : 'status-pill-blue'}`}>
-          Samples: {samples.length} / {MAX_SAMPLES} (min {MIN_SAMPLES})
-        </span>
-        <span className={`status-pill ${hasLivePhoto ? 'status-pill-green' : 'status-pill-red'}`}>
-          Live Photo: {hasLivePhoto ? 'Captured' : 'Required'}
-        </span>
+        <div className="status-row" style={{ marginBottom: 0 }}>
+          <span className={`status-pill ${modelsReady ? 'status-pill-green' : ''}`}>
+            {modelsReady ? <span className="live-dot" /> : null}
+            Neural Engine: {modelsReady ? 'Ready' : 'Loading...'}
+          </span>
+          <span className={`status-pill ${samples.length >= MIN_SAMPLES ? 'status-pill-green' : 'status-pill-blue'}`}>
+            Samples: {samples.length} / {MAX_SAMPLES}
+          </span>
+          <span className={`status-pill ${hasLivePhoto ? 'status-pill-green' : 'status-pill-red'}`}>
+            Live Photo: {hasLivePhoto ? 'Captured' : 'Pending'}
+          </span>
+        </div>
       </div>
 
       {modelError && (
@@ -307,199 +308,240 @@ export default function RegisterPerson() {
         </p>
       )}
 
-      <form onSubmit={handleSavePerson} className="form-stack">
-        {/* Aadhaar Card OCR Upload */}
-        <div className="section-panel" style={{ maxWidth: '720px' }}>
-          <label className="form-field">
-            <span style={{ fontWeight: 600 }}>Upload Aadhaar Card (Auto-fill via OCR)</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleAadhaarUpload}
-              disabled={ocrLoading}
-              style={{ padding: '0.45rem' }}
-            />
-          </label>
-          {ocrLoading && (
-            <p style={{ margin: '0.5rem 0 0 0', color: '#2563eb', fontWeight: 500 }}>
-              Scanning Aadhaar card with OCR...
-            </p>
-          )}
-          {aadhaarPreview && (
-            <img
-              src={aadhaarPreview}
-              alt="Aadhaar preview"
-              style={{
-                marginTop: '0.65rem',
-                maxWidth: '220px',
-                borderRadius: '6px',
-                border: '1px solid #d1d5db',
-                display: 'block',
-              }}
-            />
-          )}
-        </div>
+      <form onSubmit={handleSavePerson} className="console-grid">
+        {/* Left Column: Document OCR + Identity Details */}
+        <div className="form-stack">
+          <div className="section-panel">
+            <h2 className="panel-heading">Step 1 • Document OCR Scan (Optional)</h2>
+            <label className="upload-dropzone">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleAadhaarUpload}
+                disabled={ocrLoading}
+              />
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <circle cx="9" cy="10" r="2" />
+                <path d="M15 8h2" />
+                <path d="M15 12h2" />
+                <path d="M7 16h10" />
+              </svg>
+              <strong style={{ fontSize: '0.92rem', color: '#0f172a' }}>
+                {ocrLoading
+                  ? 'Scanning Aadhaar Card via OCR...'
+                  : aadhaarFileName
+                    ? `Selected: ${aadhaarFileName}`
+                    : 'Upload Aadhaar Card Image'}
+              </strong>
+              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                Auto-extracts Full Name, Aadhaar Number, DOB, and Gender
+              </span>
+            </label>
 
-        {/* Person Details */}
-        <div
-          className="section-panel"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: '0.85rem',
-            maxWidth: '720px',
-          }}
-        >
-          <label className="form-field">
-            <span>Full Name * (2-50 chars)</span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              minLength={2}
-              maxLength={50}
-              placeholder="e.g. Alice Johnson"
-            />
-          </label>
-
-          <label className="form-field">
-            <span>Role *</span>
-            <input
-              type="text"
-              list="person-role-options"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              required
-              minLength={2}
-              maxLength={40}
-              placeholder="e.g. Resident, Employee, Visitor"
-            />
-            <datalist id="person-role-options">
-              <option value="Resident" />
-              <option value="Employee" />
-              <option value="Security" />
-              <option value="Visitor" />
-              <option value="Family" />
-              <option value="Staff" />
-            </datalist>
-          </label>
-
-          <label className="form-field">
-            <span>Aadhaar Number (optional)</span>
-            <input
-              type="text"
-              value={aadhaarNumber}
-              onChange={(e) => setAadhaarNumber(e.target.value)}
-              maxLength={20}
-              placeholder="1234 5678 9012"
-            />
-          </label>
-
-          <label className="form-field">
-            <span>Date of Birth (optional)</span>
-            <input
-              type="text"
-              value={dob}
-              onChange={(e) => setDob(e.target.value)}
-              maxLength={20}
-              placeholder="DD/MM/YYYY"
-            />
-          </label>
-
-          <label className="form-field">
-            <span>Gender (optional)</span>
-            <input
-              type="text"
-              list="gender-options"
-              value={gender}
-              onChange={(e) => setGender(e.target.value)}
-              maxLength={20}
-              placeholder="Male / Female / Other"
-            />
-            <datalist id="gender-options">
-              <option value="Male" />
-              <option value="Female" />
-              <option value="Transgender" />
-            </datalist>
-          </label>
-        </div>
-
-        {/* Live Camera Feed + Live Photo Preview */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '1rem',
-            flexWrap: 'wrap',
-            alignItems: 'flex-start',
-          }}
-        >
-          <div className="camera-stage" style={{ maxWidth: '520px' }}>
-            <video
-              ref={videoRef}
-              autoPlay
-              muted
-              playsInline
-              className="camera-video"
-            />
-          </div>
-
-          {photoBase64 && (
-            <div>
-              <p style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', color: '#15803d', fontWeight: 600 }}>
-                Live Photo Captured ✓
-              </p>
+            {aadhaarPreview && (
               <img
-                src={photoBase64}
-                alt="Live captured preview"
+                src={aadhaarPreview}
+                alt="Aadhaar preview"
                 style={{
-                  width: '160px',
+                  marginTop: '0.75rem',
+                  maxWidth: '200px',
                   borderRadius: '8px',
-                  border: '2px solid #16a34a',
+                  border: '1px solid #cbd5e1',
                   display: 'block',
                 }}
               />
-            </div>
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* Sticky bottom bar on mobile with safe-area padding */}
-        <div className="camera-controls">
-          <button
-            type="button"
-            onClick={isCameraOn ? stopCamera : startCamera}
-            className={isCameraOn ? 'btn-red' : 'btn-primary'}
-          >
-            {isCameraOn ? 'Stop Camera' : 'Start Camera'}
-          </button>
-
-          {hasMultipleCameras && (
-            <button
-              type="button"
-              onClick={handleSwitchCamera}
-              className="btn-neutral"
+          <div className="section-panel">
+            <h2 className="panel-heading">Step 2 • Personnel Identity Details</h2>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                gap: '0.85rem',
+              }}
             >
-              Switch Camera
-            </button>
-          )}
+              <label className="form-field">
+                <span>Full Name * (2-50 chars)</span>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={50}
+                  placeholder="e.g. Alice Johnson"
+                />
+              </label>
 
-          <button
-            type="button"
-            onClick={handleCaptureSample}
-            disabled={capturing}
-            className="btn-blue"
-          >
-            {capturing ? 'Capturing...' : `Capture Sample (${samples.length}/${MAX_SAMPLES})`}
-          </button>
+              <label className="form-field">
+                <span>Role *</span>
+                <input
+                  type="text"
+                  list="person-role-options"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={40}
+                  placeholder="e.g. Resident, Employee"
+                />
+                <datalist id="person-role-options">
+                  <option value="Resident" />
+                  <option value="Employee" />
+                  <option value="Security" />
+                  <option value="Visitor" />
+                  <option value="Family" />
+                  <option value="Staff" />
+                </datalist>
+              </label>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn-green"
-          >
-            {saving ? 'Saving...' : 'Save Person'}
-          </button>
+              <label className="form-field">
+                <span>Aadhaar Number (optional)</span>
+                <input
+                  type="text"
+                  value={aadhaarNumber}
+                  onChange={(e) => setAadhaarNumber(e.target.value)}
+                  maxLength={20}
+                  placeholder="1234 5678 9012"
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Date of Birth (optional)</span>
+                <input
+                  type="text"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  maxLength={20}
+                  placeholder="DD/MM/YYYY"
+                />
+              </label>
+
+              <label className="form-field">
+                <span>Gender (optional)</span>
+                <input
+                  type="text"
+                  list="gender-options"
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  maxLength={20}
+                  placeholder="Male / Female / Other"
+                />
+                <datalist id="gender-options">
+                  <option value="Male" />
+                  <option value="Female" />
+                  <option value="Transgender" />
+                </datalist>
+              </label>
+            </div>
+          </div>
         </div>
+
+        {/* Right Column: Biometric Capture & Controls */}
+        <aside className="console-sidebar">
+          <div className="section-panel">
+            <h2 className="panel-heading">Step 3 • Biometric Capture</h2>
+
+            <div className="camera-stage" style={{ minHeight: '220px' }}>
+              <div className="camera-hud-top">
+                <span className="camera-hud-badge">
+                  {isCameraOn ? <span className="live-dot" /> : null}
+                  BIOMETRIC • {isCameraOn ? 'LIVE' : 'STANDBY'}
+                </span>
+              </div>
+
+              {!isCameraOn && (
+                <div className="camera-standby">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M23 7l-7 5 7 5V7z" />
+                    <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                  </svg>
+                  <span className="camera-standby-title">Enrollment Camera Standby</span>
+                  <span className="camera-standby-sub">
+                    Start camera and capture 3–5 clear face samples.
+                  </span>
+                </div>
+              )}
+
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                playsInline
+                className="camera-video"
+              />
+            </div>
+
+            <div style={{ marginTop: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem' }}>
+                <span>Biometric Enrollment Progress</span>
+                <span>{samples.length} / {MAX_SAMPLES} (min {MIN_SAMPLES})</span>
+              </div>
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
+              </div>
+            </div>
+
+            {photoBase64 && (
+              <div style={{ marginTop: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <img
+                  src={photoBase64}
+                  alt="Captured profile"
+                  style={{
+                    width: '64px',
+                    height: '64px',
+                    objectFit: 'cover',
+                    borderRadius: '10px',
+                    border: '2px solid #059669',
+                  }}
+                />
+                <span style={{ fontSize: '0.84rem', color: '#047857', fontWeight: 600 }}>
+                  Live Profile Photo Captured
+                </span>
+              </div>
+            )}
+
+            <div className="camera-controls" style={{ marginTop: '0.9rem', width: '100%' }}>
+              <button
+                type="button"
+                onClick={isCameraOn ? stopCamera : startCamera}
+                className={isCameraOn ? 'btn-red' : 'btn-primary'}
+              >
+                {isCameraOn ? 'Stop Camera' : 'Start Camera'}
+              </button>
+
+              {hasMultipleCameras && (
+                <button
+                  type="button"
+                  onClick={handleSwitchCamera}
+                  className="btn-neutral"
+                >
+                  Switch Camera
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCaptureSample}
+                disabled={capturing}
+                className="btn-blue"
+              >
+                {capturing ? 'Capturing...' : `Capture Sample (${samples.length}/${MAX_SAMPLES})`}
+              </button>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn-green"
+              >
+                {saving ? 'Enrolling...' : 'Enroll Person'}
+              </button>
+            </div>
+          </div>
+        </aside>
       </form>
     </div>
   );
