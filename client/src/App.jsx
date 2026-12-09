@@ -7,21 +7,26 @@ import PeopleList from './pages/PeopleList';
 import RegisterPerson from './pages/RegisterPerson';
 
 /**
- * Root application component defining Navbar and direct routes (no login gate).
+ * Root application component defining Navbar, routes, and formal footer.
  */
 export default function App() {
   return (
     <BrowserRouter>
       <Navbar />
-      <Routes>
-        <Route path="/" element={<Navigate to="/live" replace />} />
-        <Route path="/live" element={<LiveCamera />} />
-        <Route path="/people" element={<PeopleList />} />
-        <Route path="/register-person" element={<RegisterPerson />} />
-        <Route path="/alerts" element={<Alerts />} />
-        <Route path="/alerts/:id" element={<StrangerDetail />} />
-        <Route path="*" element={<Navigate to="/live" replace />} />
-      </Routes>
+      <main>
+        <Routes>
+          <Route path="/" element={<Navigate to="/live" replace />} />
+          <Route path="/live" element={<LiveCamera />} />
+          <Route path="/people" element={<PeopleList />} />
+          <Route path="/register-person" element={<RegisterPerson />} />
+          <Route path="/alerts" element={<Alerts />} />
+          <Route path="/alerts/:id" element={<StrangerDetail />} />
+          <Route path="*" element={<Navigate to="/live" replace />} />
+        </Routes>
+      </main>
+      <footer className="app-footer">
+        SentinelFace Security Console • Automated Biometric Surveillance &amp; Incident Audit System
+      </footer>
     </BrowserRouter>
   );
 }

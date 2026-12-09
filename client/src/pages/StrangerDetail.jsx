@@ -4,15 +4,15 @@ import { deleteAlert, getAlertById } from '../services/alertService';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 
 const STATUS_BADGE_STYLES = {
-  sent: { backgroundColor: '#dcfce7', color: '#15803d', label: 'WhatsApp: Sent' },
-  failed: { backgroundColor: '#fee2e2', color: '#dc2626', label: 'WhatsApp: Failed' },
-  skipped: { backgroundColor: '#f3f4f6', color: '#4b5563', label: 'WhatsApp: Skipped' },
-  pending: { backgroundColor: '#fef9c3', color: '#a16207', label: 'WhatsApp: Pending' },
+  sent: { backgroundColor: '#ecfdf5', color: '#047857', label: 'WhatsApp: Dispatched' },
+  failed: { backgroundColor: '#fef2f2', color: '#b91c1c', label: 'WhatsApp: Failed' },
+  skipped: { backgroundColor: '#f1f5f9', color: '#475569', label: 'WhatsApp: Throttled' },
+  pending: { backgroundColor: '#fffbeb', color: '#92400e', label: 'WhatsApp: Queued' },
 };
 
 /**
- * StrangerDetail page (/alerts/:id): displays the full-size photo clicked
- * when the stranger was detected, exact detection timestamp, and alert details.
+ * Incident Detail page (/alerts/:id): displays the captured snapshot evidence
+ * alongside structured audit metadata in a formal 2-column layout.
  */
 export default function StrangerDetail() {
   const { id } = useParams();
@@ -34,7 +34,7 @@ export default function StrangerDetail() {
         }
       } catch (err) {
         if (isMounted) {
-          setError(err.response?.data?.message || err.message || 'Failed to load stranger details');
+          setError(err.response?.data?.message || err.message || 'Failed to load incident details');
         }
       } finally {
         if (isMounted) {
@@ -51,7 +51,7 @@ export default function StrangerDetail() {
   }, [id]);
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this stranger alert and its captured photo?')) {
+    if (!window.confirm('Permanently delete this incident record and its captured photo?')) {
       return;
     }
 
@@ -60,7 +60,7 @@ export default function StrangerDetail() {
       await deleteAlert(id);
       navigate('/alerts', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to delete alert');
+      setError(err.response?.data?.message || err.message || 'Failed to delete incident');
       setDeleting(false);
     }
   };
@@ -68,7 +68,7 @@ export default function StrangerDetail() {
   if (loading) {
     return (
       <div className="page-container">
-        <p>Loading stranger details...</p>
+        <p>Loading incident record...</p>
       </div>
     );
   }
@@ -76,9 +76,9 @@ export default function StrangerDetail() {
   if (error || !alert) {
     return (
       <div className="page-container">
-        <p className="alert-banner alert-banner-error">{error || 'Stranger alert not found'}</p>
+        <p className="alert-banner alert-banner-error">{error || 'Incident record not found'}</p>
         <Link to="/alerts" className="btn btn-neutral">
-          ← Back to Alerts
+          ← Back to Incident Log
         </Link>
       </div>
     );
@@ -92,102 +92,115 @@ export default function StrangerDetail() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Stranger Detection Detail</h1>
+        <div className="page-title-group">
+          <h1>Incident Evidence Record</h1>
+          <p className="page-subtitle">
+            Full-resolution snapshot and forensic timestamp details
+          </p>
+        </div>
         <Link to="/alerts" className="btn btn-neutral">
-          ← Back to Alerts
+          ← Back to Incident Log
         </Link>
       </div>
 
-      <div className="card" style={{ maxWidth: '760px' }}>
-        {photoUrl ? (
-          <img
-            src={photoUrl}
-            alt={alert.message || 'Captured stranger'}
-            style={{
-              width: '100%',
-              maxHeight: '480px',
-              objectFit: 'contain',
-              backgroundColor: '#111827',
-              display: 'block',
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              width: '100%',
-              height: '220px',
-              backgroundColor: '#0f172a',
-              color: '#cbd5e1',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.95rem',
-              padding: '1rem',
-              textAlign: 'center',
-            }}
-          >
-            No snapshot image available for this alert.
-          </div>
-        )}
-
-        <div className="card-body">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <strong style={{ color: '#dc2626', fontSize: '1.15rem' }}>
-              {alert.message || 'Stranger detected'}
-            </strong>
-            <span
+      <div className="console-grid">
+        <div className="card">
+          {photoUrl ? (
+            <img
+              src={photoUrl}
+              alt={alert.message || 'Captured stranger'}
               style={{
-                padding: '0.25rem 0.65rem',
-                borderRadius: '9999px',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                backgroundColor: badgeStyle.backgroundColor,
-                color: badgeStyle.color,
+                width: '100%',
+                maxHeight: '520px',
+                objectFit: 'contain',
+                backgroundColor: '#050811',
+                display: 'block',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: '100%',
+                height: '260px',
+                backgroundColor: '#050811',
+                color: '#cbd5e1',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.95rem',
+                padding: '1rem',
+                textAlign: 'center',
               }}
             >
-              {badgeStyle.label}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', color: '#374151', fontSize: '0.95rem' }}>
-            <span>
-              <strong>Detected At (Local):</strong> {detectedAt.toLocaleString()}
-            </span>
-            <span>
-              <strong>Detected At (IST):</strong>{' '}
-              {detectedAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
-            </span>
-            <span>
-              <strong>Alert Type:</strong> {alert.type || 'stranger'}
-            </span>
-            <span>
-              <strong>Record ID:</strong> <code>{alert._id}</code>
-            </span>
-          </div>
-
-          {alert.uploadError && (
-            <p className="alert-banner alert-banner-error" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
-              S3 Upload Error: {alert.uploadError}
-            </p>
+              No snapshot image available for this incident.
+            </div>
           )}
+        </div>
 
-          {status === 'failed' && alert.notificationError && !alert.uploadError && (
-            <p className="alert-banner alert-banner-error" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
-              WhatsApp Error: {alert.notificationError}
-            </p>
-          )}
+        <aside className="console-sidebar">
+          <div className="section-panel">
+            <h2 className="panel-heading">Incident Audit Metadata</h2>
+            <div className="telemetry-list">
+              <div className="telemetry-row">
+                <span className="telemetry-label">Classification</span>
+                <span className="telemetry-value" style={{ color: '#dc2626' }}>
+                  {alert.type || 'stranger'}
+                </span>
+              </div>
+              <div className="telemetry-row">
+                <span className="telemetry-label">Captured (Local)</span>
+                <span className="telemetry-value">{detectedAt.toLocaleString()}</span>
+              </div>
+              <div className="telemetry-row">
+                <span className="telemetry-label">Captured (IST)</span>
+                <span className="telemetry-value">
+                  {detectedAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                </span>
+              </div>
+              <div className="telemetry-row">
+                <span className="telemetry-label">Dispatch Status</span>
+                <span
+                  style={{
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '9999px',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    backgroundColor: badgeStyle.backgroundColor,
+                    color: badgeStyle.color,
+                  }}
+                >
+                  {badgeStyle.label}
+                </span>
+              </div>
+              <div className="telemetry-row">
+                <span className="telemetry-label">Record ID</span>
+                <code style={{ fontSize: '0.78rem', color: '#334155' }}>{alert._id}</code>
+              </div>
+            </div>
 
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+            {alert.uploadError && (
+              <p className="alert-banner alert-banner-error" style={{ marginTop: '0.85rem', marginBottom: 0 }}>
+                Upload Error: {alert.uploadError}
+              </p>
+            )}
+
+            {status === 'failed' && alert.notificationError && !alert.uploadError && (
+              <p className="alert-banner alert-banner-error" style={{ marginTop: '0.85rem', marginBottom: 0 }}>
+                WhatsApp Error: {alert.notificationError}
+              </p>
+            )}
+
             <button
               type="button"
               onClick={handleDelete}
               disabled={deleting}
               className="btn-red"
+              style={{ width: '100%', marginTop: '1rem' }}
             >
-              {deleting ? 'Deleting...' : 'Delete Alert'}
+              {deleting ? 'Removing...' : 'Permanently Delete Incident'}
             </button>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

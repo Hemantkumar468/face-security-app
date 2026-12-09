@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AlertCard from '../components/AlertCard';
 import { deleteAlert, getAlerts, sendTestNotification } from '../services/alertService';
 
 /**
- * Alerts page: responsive grid of stranger alerts + "Send Test WhatsApp" button.
+ * Incident Alerts Log page: summary KPIs, notification channel verification,
+ * and responsive grid of captured stranger incidents.
  */
 export default function Alerts() {
   const [alerts, setAlerts] = useState([]);
@@ -41,6 +42,14 @@ export default function Alerts() {
     };
   }, []);
 
+  const stats = useMemo(() => {
+    const total = alerts.length;
+    const sent = alerts.filter((a) => a.notificationStatus === 'sent').length;
+    const failed = alerts.filter((a) => a.notificationStatus === 'failed').length;
+    const skippedOrPending = total - sent - failed;
+    return { total, sent, failed, skippedOrPending };
+  }, [alerts]);
+
   const handleDelete = async (id) => {
     setDeletingId(id);
     setError(null);
@@ -61,11 +70,11 @@ export default function Alerts() {
 
     try {
       const data = await sendTestNotification();
-      setTestResult({ type: 'success', text: data.message || 'Test WhatsApp alert sent!' });
+      setTestResult({ type: 'success', text: data.message || 'Test WhatsApp alert dispatched.' });
     } catch (err) {
       setTestResult({
         type: 'error',
-        text: err.response?.data?.message || err.message || 'Failed to send test WhatsApp',
+        text: err.response?.data?.message || err.message || 'Failed to dispatch test WhatsApp alert',
       });
     } finally {
       setTestingWhatsApp(false);
@@ -78,7 +87,7 @@ export default function Alerts() {
         <div className="page-title-group">
           <h1>Incident Alerts Log</h1>
           <p className="page-subtitle">
-            Review captured stranger snapshots and WhatsApp notification delivery status
+            Audit captured intrusion events, snapshot evidence, and WhatsApp dispatch status
           </p>
         </div>
 
@@ -88,9 +97,30 @@ export default function Alerts() {
           disabled={testingWhatsApp}
           className="btn-green"
         >
-          {testingWhatsApp ? 'Sending...' : 'Send Test WhatsApp'}
+          {testingWhatsApp ? 'Dispatching...' : 'Verify WhatsApp Channel'}
         </button>
       </div>
+
+      {!loading && (
+        <div className="stat-grid">
+          <div className="stat-card">
+            <span className="stat-label">Total Incidents</span>
+            <span className="stat-value">{stats.total}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Dispatched</span>
+            <span className="stat-value" style={{ color: '#047857' }}>{stats.sent}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Throttled / Queued</span>
+            <span className="stat-value" style={{ color: '#475569' }}>{stats.skippedOrPending}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Delivery Failed</span>
+            <span className="stat-value" style={{ color: '#dc2626' }}>{stats.failed}</span>
+          </div>
+        </div>
+      )}
 
       {testResult && (
         <p
@@ -103,9 +133,14 @@ export default function Alerts() {
         </p>
       )}
 
-      {loading && <p>Loading alerts...</p>}
+      {loading && <p>Loading incident records...</p>}
       {error && <p className="alert-banner alert-banner-error">Error: {error}</p>}
-      {!loading && alerts.length === 0 && <p>No stranger alerts recorded yet.</p>}
+
+      {!loading && alerts.length === 0 && (
+        <div className="section-panel" style={{ textAlign: 'center', padding: '2rem', color: '#475569' }}>
+          No intrusion incidents have been recorded.
+        </div>
+      )}
 
       <div className="card-grid">
         {alerts.map((alert) => (
