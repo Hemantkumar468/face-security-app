@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PersonCard from '../components/PersonCard';
 import { deletePerson, getPersons } from '../services/personService';
 
 /**
- * PeopleList page: responsive grid (1 col mobile, 2 on 640px+, 3 on 1024px+).
+ * Authorized Personnel Directory page: summary metrics, formal empty state,
+ * and responsive grid of enrolled PersonCard profiles.
  */
 export default function PeopleList() {
   const [persons, setPersons] = useState([]);
@@ -39,8 +40,18 @@ export default function PeopleList() {
     };
   }, []);
 
+  const stats = useMemo(() => {
+    const totalProfiles = persons.length;
+    const totalSamples = persons.reduce(
+      (sum, p) => sum + (Array.isArray(p.descriptors) ? p.descriptors.length : 0),
+      0
+    );
+    const uniqueRoles = new Set(persons.map((p) => (p.role || 'Resident').trim())).size;
+    return { totalProfiles, totalSamples, uniqueRoles };
+  }, [persons]);
+
   const handleDelete = async (id, name) => {
-    if (!window.confirm(`Delete "${name}" from registered people?`)) {
+    if (!window.confirm(`Permanently remove "${name}" from the authorized directory?`)) {
       return;
     }
 
@@ -71,23 +82,70 @@ export default function PeopleList() {
         </Link>
       </div>
 
-      {loading && <p>Loading registered people...</p>}
+      {!loading && (
+        <div className="stat-grid">
+          <div className="stat-card">
+            <span className="stat-label">Enrolled Personnel</span>
+            <span className="stat-value">{stats.totalProfiles}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Biometric Samples</span>
+            <span className="stat-value" style={{ color: '#2563eb' }}>{stats.totalSamples}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Active Roles</span>
+            <span className="stat-value" style={{ color: '#047857' }}>{stats.uniqueRoles}</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-label">Match Threshold</span>
+            <span className="stat-value">0.50</span>
+          </div>
+        </div>
+      )}
+
+      {loading && <p>Loading authorized personnel records...</p>}
       {error && <p className="alert-banner alert-banner-error">Error: {error}</p>}
 
       {!loading && persons.length === 0 && (
         <div
+          className="section-panel"
           style={{
-            marginTop: '1rem',
-            padding: '1.5rem',
-            border: '1px dashed #d1d5db',
-            borderRadius: '10px',
+            padding: '2.5rem 1.5rem',
             textAlign: 'center',
-            color: '#4b5563',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '0.65rem',
           }}
         >
-          <p style={{ marginTop: 0 }}>No known people registered yet.</p>
-          <Link to="/register-person" style={{ color: '#2563eb', fontWeight: 600 }}>
-            Register your first person
+          <div
+            style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '12px',
+              backgroundColor: '#eff6ff',
+              color: '#2563eb',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            aria-hidden="true"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <line x1="19" y1="8" x2="19" y2="14" />
+              <line x1="22" y1="11" x2="16" y2="11" />
+            </svg>
+          </div>
+          <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>
+            No Authorized Personnel Enrolled
+          </strong>
+          <p style={{ margin: 0, maxWidth: '420px', fontSize: '0.9rem', color: '#64748b' }}>
+            Enroll authorized individuals with 3 to 5 biometric samples so the live surveillance console can recognize them automatically.
+          </p>
+          <Link to="/register-person" className="btn btn-blue" style={{ marginTop: '0.5rem' }}>
+            + Enroll First Person
           </Link>
         </div>
       )}
