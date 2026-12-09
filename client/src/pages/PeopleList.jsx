@@ -60,9 +60,14 @@ export default function PeopleList() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Registered People</h1>
+        <div className="page-title-group">
+          <h1>Authorized Personnel Directory</h1>
+          <p className="page-subtitle">
+            Manage enrolled individuals and their biometric face descriptors
+          </p>
+        </div>
         <Link to="/register-person" className="btn btn-primary">
-          + Register Person
+          + Enroll Person
         </Link>
       </div>
 

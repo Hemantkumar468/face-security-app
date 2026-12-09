@@ -463,6 +463,32 @@ export default function CameraView({ persons = [], modelsReady = false }) {
       )}
 
       <div className="camera-stage">
+        <div className="camera-hud-top">
+          <span className="camera-hud-badge">
+            {isCameraOn ? <span className="live-dot" /> : null}
+            CAM-01 • {isCameraOn ? 'LIVE' : 'STANDBY'}
+          </span>
+
+          {isCameraOn && (
+            <span className="camera-hud-badge">
+              WAKE LOCK: {wakeLockActive ? 'ON' : 'OFF'}
+            </span>
+          )}
+        </div>
+
+        {!isCameraOn && (
+          <div className="camera-standby">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M23 7l-7 5 7 5V7z" />
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+            </svg>
+            <span className="camera-standby-title">Camera Feed Standby</span>
+            <span className="camera-standby-sub">
+              Click Start Camera below to begin real-time facial recognition and intrusion monitoring.
+            </span>
+          </div>
+        )}
+
         <video
           ref={videoRef}
           autoPlay

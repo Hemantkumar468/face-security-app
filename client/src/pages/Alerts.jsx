@@ -75,7 +75,12 @@ export default function Alerts() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Security Alerts</h1>
+        <div className="page-title-group">
+          <h1>Incident Alerts Log</h1>
+          <p className="page-subtitle">
+            Review captured stranger snapshots and WhatsApp notification delivery status
+          </p>
+        </div>
 
         <button
           type="button"

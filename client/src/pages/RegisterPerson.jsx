@@ -266,7 +266,12 @@ export default function RegisterPerson() {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Register Known Person</h1>
+        <div className="page-title-group">
+          <h1>Enroll Authorized Person</h1>
+          <p className="page-subtitle">
+            Auto-fill details via Aadhaar OCR and capture 3 to 5 live biometric samples
+          </p>
+        </div>
       </div>
 
       <div className="status-row">
