@@ -136,7 +136,7 @@ const getPersons = async (req, res, next) => {
 
 /**
  * DELETE /api/persons/:id
- * Deletes a registered person from MongoDB and removes their photo from Cloudinary or S3.
+ * Permanently deletes a registered person from MongoDB and removes their photo from Cloudinary or S3.
  */
 const deletePerson = async (req, res, next) => {
   try {
@@ -149,17 +149,18 @@ const deletePerson = async (req, res, next) => {
     }
 
     const photoToRemove = person.photoPath;
-    await person.deleteOne();
 
     if (photoToRemove) {
       if (photoToRemove.includes('res.cloudinary.com')) {
-        deleteFromCloudinary(photoToRemove);
+        await deleteFromCloudinary(photoToRemove);
       } else {
-        deleteFromS3(photoToRemove);
+        await deleteFromS3(photoToRemove);
       }
     }
 
-    return res.status(200).json({ message: 'Person deleted' });
+    await person.deleteOne();
+
+    return res.status(200).json({ message: 'Person and photo permanently deleted' });
   } catch (err) {
     return next(err);
   }

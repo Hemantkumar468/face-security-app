@@ -108,6 +108,7 @@ const createAlert = async (req, res, next) => {
       console.log(`[Cloudinary] Uploading ${req.file.buffer.length} bytes to face-security/alerts`);
       const uploaded = await uploadBufferToCloudinary(req.file.buffer, 'face-security/alerts');
       snapshotUrl = uploaded.url;
+      snapshotKey = uploaded.publicId;
       mediaUrlForWhatsApp = uploaded.url;
       console.log(`[Cloudinary] Upload succeeded: ${snapshotUrl}`);
     } else {
@@ -215,7 +216,7 @@ const testNotification = async (req, res, next) => {
 
 /**
  * DELETE /api/alerts/:id
- * Deletes an alert record from MongoDB and removes its image from Cloudinary or S3.
+ * Permanently deletes an alert record from MongoDB and its image from Cloudinary or S3.
  */
 const deleteAlert = async (req, res, next) => {
   try {
@@ -227,15 +228,16 @@ const deleteAlert = async (req, res, next) => {
 
     const urlToRemove = alert.snapshotUrl;
     const keyToRemove = alert.snapshotKey;
-    await alert.deleteOne();
 
     if (urlToRemove && urlToRemove.includes('res.cloudinary.com')) {
-      deleteFromCloudinary(urlToRemove);
+      await deleteFromCloudinary(keyToRemove || urlToRemove);
     } else if (keyToRemove || urlToRemove) {
-      deleteFromS3(keyToRemove || urlToRemove);
+      await deleteFromS3(keyToRemove || urlToRemove);
     }
 
-    return res.status(200).json({ message: 'Alert deleted' });
+    await alert.deleteOne();
+
+    return res.status(200).json({ message: 'Alert and photo permanently deleted' });
   } catch (err) {
     return next(err);
   }

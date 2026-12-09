@@ -25,6 +25,20 @@ const getCloudinary = () => {
 };
 
 /**
+ * Extracts the Cloudinary public_id from a secure_url or returns raw publicId.
+ */
+const extractCloudinaryPublicId = (urlOrPublicId) => {
+  if (!urlOrPublicId || typeof urlOrPublicId !== 'string') return '';
+
+  if (!urlOrPublicId.startsWith('http://') && !urlOrPublicId.startsWith('https://')) {
+    return urlOrPublicId.replace(/^\/+/, '');
+  }
+
+  const match = urlOrPublicId.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+$/);
+  return match && match[1] ? match[1] : '';
+};
+
+/**
  * Uploads an image Buffer directly to Cloudinary using upload_stream.
  * Returns { publicId, url }.
  */
@@ -45,28 +59,28 @@ const uploadBufferToCloudinary = (buffer, folder = 'face-security/alerts') =>
   });
 
 /**
- * Best-effort deletion of a Cloudinary image given its secure_url or public_id.
+ * Permanently deletes an image from Cloudinary (and invalidates CDN cache)
+ * given its secure_url or public_id.
  */
 const deleteFromCloudinary = async (urlOrPublicId) => {
-  if (!urlOrPublicId || !isCloudinaryConfigured()) return;
+  if (!urlOrPublicId || !isCloudinaryConfigured()) return { result: 'skipped' };
 
-  try {
-    let publicId = urlOrPublicId;
-    if (urlOrPublicId.startsWith('http://') || urlOrPublicId.startsWith('https://')) {
-      const match = urlOrPublicId.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+$/);
-      if (!match || !match[1]) return;
-      publicId = match[1];
-    }
+  const publicId = extractCloudinaryPublicId(urlOrPublicId);
+  if (!publicId) return { result: 'invalid_id' };
 
-    const client = getCloudinary();
-    await client.uploader.destroy(publicId, { resource_type: 'image' });
-  } catch (err) {
-    console.warn('Failed to delete Cloudinary image (ignored):', err.message);
-  }
+  const client = getCloudinary();
+  const res = await client.uploader.destroy(publicId, {
+    resource_type: 'image',
+    invalidate: true,
+  });
+
+  console.log(`[Cloudinary] Destroyed publicId="${publicId}" result="${res?.result}"`);
+  return res;
 };
 
 module.exports = {
   isCloudinaryConfigured,
+  extractCloudinaryPublicId,
   uploadBufferToCloudinary,
   deleteFromCloudinary,
 };
