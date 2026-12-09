@@ -12,6 +12,7 @@ const {
 } = require('../utils/s3');
 const {
   isTwilioConfigured,
+  formatTwilioError,
   sendWhatsAppAlert,
   sendTestWhatsApp,
 } = require('../services/notificationService');
@@ -58,7 +59,8 @@ const sendAlertWhatsAppInBackground = async (alertId, mediaUrl, createdAt) => {
     if (!isTwilioConfigured()) {
       await Alert.findByIdAndUpdate(alertId, {
         notificationStatus: 'skipped',
-        notificationError: 'Twilio WhatsApp env vars not configured',
+        notificationError: 'Twilio WhatsApp env vars missing or invalid',
+        whatsappError: 'Twilio WhatsApp env vars missing or invalid',
       });
       return;
     }
@@ -73,12 +75,17 @@ const sendAlertWhatsAppInBackground = async (alertId, mediaUrl, createdAt) => {
     await Alert.findByIdAndUpdate(alertId, {
       notificationStatus: result.skipped ? 'skipped' : 'sent',
       notificationError: '',
+      whatsappError: result.fallbackUsed && result.mediaError
+        ? `Text-only fallback sent (media error: ${result.mediaError})`
+        : '',
     });
   } catch (err) {
-    console.error('Background WhatsApp alert failed:', err.message);
+    const realError = formatTwilioError(err);
+    console.error('Background WhatsApp alert failed:', realError);
     await Alert.findByIdAndUpdate(alertId, {
       notificationStatus: 'failed',
-      notificationError: err.message || 'WhatsApp notification failed',
+      notificationError: realError,
+      whatsappError: realError,
     }).catch((e) => console.error('Failed to update alert status:', e.message));
   }
 };

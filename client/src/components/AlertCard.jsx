@@ -84,16 +84,16 @@ export default function AlertCard({ alert, onDelete, isDeleting = false }) {
             </p>
           )}
 
-          {status === 'failed' && alert.notificationError && !alert.uploadError && (
+          {(alert.whatsappError || (status === 'failed' && alert.notificationError)) && !alert.uploadError && (
             <p
               style={{
                 margin: '0.4rem 0 0 0',
-                color: '#b91c1c',
+                color: status === 'failed' ? '#b91c1c' : '#92400e',
                 fontSize: '0.82rem',
                 wordBreak: 'break-word',
               }}
             >
-              {alert.notificationError}
+              {alert.whatsappError || alert.notificationError}
             </p>
           )}
         </div>

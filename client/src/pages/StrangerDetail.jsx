@@ -184,9 +184,12 @@ export default function StrangerDetail() {
               </p>
             )}
 
-            {status === 'failed' && alert.notificationError && !alert.uploadError && (
-              <p className="alert-banner alert-banner-error" style={{ marginTop: '0.85rem', marginBottom: 0 }}>
-                WhatsApp Error: {alert.notificationError}
+            {(alert.whatsappError || (status === 'failed' && alert.notificationError)) && !alert.uploadError && (
+              <p
+                className={`alert-banner ${status === 'failed' ? 'alert-banner-error' : 'alert-banner-warning'}`}
+                style={{ marginTop: '0.85rem', marginBottom: 0 }}
+              >
+                WhatsApp: {alert.whatsappError || alert.notificationError}
               </p>
             )}
 
